@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  Store,
+  House,
   Package,
   Wallet,
   Gift,
@@ -20,12 +20,14 @@ import {
   Milk,
   Copy,
   LogOut,
-  Sprout,
+  Pause,
+  Play,
+  Info,
   ArrowRight,
   CalendarDays,
 } from "lucide-react";
 import "@fontsource-variable/dm-sans/index.css";
-import "@fontsource/fraunces/latin-600.css";
+
 import "./style.css";
 import { products } from "./catalog";
 
@@ -56,7 +58,7 @@ function Stepper({ value, set, min = 1 }) {
       >
         <Minus />
       </button>
-      {value}
+      <span key={value}>{value}</span>
       <button
         aria-label="Increase quantity"
         disabled={value >= 99}
@@ -103,10 +105,42 @@ function Brand() {
           fill="currentColor"
           d="M20 1C16 11 2 17 2 28a18 17 0 0036 0C38 18 25 10 20 1"
         />
-        <path fill="#d4ef97" d="M19 37Q18 18 33 18Q32 32 19 37" />
+        <path fill="#9ee6ff" d="M19 37Q18 18 33 18Q32 32 19 37" />
         <path fill="white" d="M18 37Q7 34 7 23Q17 24 18 37" />
       </svg>
       NityaPure
+    </div>
+  );
+}
+function Showcase({ product, size, inspect }) {
+  const [paused, pause] = useState(false);
+  return (
+    <div className={"scene" + (paused ? " paused" : "")}>
+      <div className="air" aria-hidden="true">
+        {Array.from({ length: 8 }, (_, i) => (
+          <i key={i} style={{ "--n": i }} />
+        ))}
+      </div>
+      <button
+        className="model"
+        onClick={inspect}
+        aria-label="View product details"
+      >
+        <div key={size} className="switch">
+          <img
+            className={size ? "large" : ""}
+            alt={product.title}
+            src={product.variants[size].photo || product.photo}
+          />
+        </div>
+      </button>
+      <button
+        className="motion"
+        aria-label={paused ? "Play animation" : "Pause animation"}
+        onClick={() => pause(!paused)}
+      >
+        {paused ? <Play /> : <Pause />}
+      </button>
     </div>
   );
 }
@@ -245,7 +279,7 @@ function App() {
     open("");
   }
   const nav = [
-    ["Shop", Store],
+    ["Shop", House],
     ["Orders", Package],
     ["Wallet", Wallet],
     ["Refer & earn", Gift],
@@ -338,20 +372,29 @@ function App() {
           </div>
         )}
         <article key={product.id}>
-          <div className="scene">
-            <img key={size} src={product.photo} alt={product.title} />
-            <div className="tag">
-              <i /> In stock
-            </div>
-          </div>
+          <Showcase
+            product={product}
+            size={size}
+            inspect={() => open("Product details")}
+          />
           <section className="details">
-            <div className="eyebrow">
-              <Sprout />
-              {product.category}
+            <div className="intro">
+              <div className="eyebrow">
+                <Leaf />
+                {product.category}
+              </div>
+              <button className="more" onClick={() => open("Product details")}>
+                <Info /> Details
+              </button>
             </div>
-            <h1>{product.title}</h1>
+            <div className="heading">
+              <h1>{product.title}</h1>
+              <strong key={variant.id} className="price">
+                ₹{variant.price}
+              </strong>
+            </div>
             <p>{product.description}</p>
-            <h3>Select size</h3>
+            <h3>Choose size</h3>
             <div className="options">
               {product.variants.map((v, i) => (
                 <button
@@ -359,11 +402,8 @@ function App() {
                   aria-pressed={size === i}
                   onClick={() => choose(i)}
                 >
-                  <Milk size={i ? 35 : 29} strokeWidth={1.45} />
-                  <span>
-                    {v.label}
-                    <small>₹{v.price}</small>
-                  </span>
+                  <Milk size={i ? 29 : 23} strokeWidth={1.6} />
+                  <span>{v.label}</span>
                   <em>{size === i && <Check size={13} strokeWidth={3} />}</em>
                 </button>
               ))}
@@ -371,32 +411,49 @@ function App() {
             <button className="delivery" onClick={() => open("Delivery day")}>
               <Sunrise />
               <span>
-                Delivery <strong>{delivery}</strong>
+                <small>Delivery</small> <strong>{delivery}</strong>
               </span>
-              <ChevronDown size={17} />
+              <span className="change">Change</span>
+              <ChevronRight size={15} />
             </button>
             <div className="purchase">
               <Stepper value={qty} set={count} />
               <button className="primary" onClick={add}>
-                <ShoppingBag /> Add to bag <span>₹{qty * variant.price}</span>
+                <ShoppingBag /> Add to bag{" "}
+                <span key={qty * variant.price} aria-live="polite">
+                  ₹{qty * variant.price}
+                </span>
               </button>
             </div>
           </section>
         </article>
-        <aside>
-          {product.features.map((f, i) => {
-            const Icon = [Leaf, Truck, Milk][i] || Leaf;
-            return (
-              <div key={f}>
-                <Icon />
-                {f}
-              </div>
-            );
-          })}
-        </aside>
       </main>
       {panel && (
         <Panel key={panel} title={panel} close={() => open("")}>
+          {panel === "Product details" && (
+            <>
+              <div className="zoom">
+                <img src={variant.photo || product.photo} alt={product.title} />
+              </div>
+              <h3>
+                {product.title} · {variant.label}
+              </h3>
+              <p>{product.description}</p>
+              <aside>
+                {product.features.map((f, i) => {
+                  const Icon = [Leaf, Truck, Milk][i] || Leaf;
+                  return (
+                    <div key={f}>
+                      <Icon />
+                      {f}
+                    </div>
+                  );
+                })}
+              </aside>
+
+              {action("Back to shop", () => open(""))}
+            </>
+          )}
           {["Log in", "Sign up"].includes(panel) && (
             <form onSubmit={auth}>
               <p>Demo only. Use a made-up 10-digit number. No OTP is sent.</p>

@@ -8,4 +8,4 @@ All data is simulated, stored locally under np-v1, and editable by the browser u
 
 ## Catalog
 
-Add a photo in src, import it in src/catalog.js and append a product using the existing shape. Give each product a stable unique id and each variant a unique id within the product. Prices use whole rupees. A selector appears automatically for multiple products. Customize the size icon and feature illustrations in main.jsx for non-dairy products.
+Add a photo in src, import it in src/catalog.js and append a product using the existing shape. Give each product a stable unique id and each variant a unique id within the product. Prices use whole rupees. A selector appears automatically for multiple products. Use a transparent square photo for the floating product. Optional variant.photo overrides the default image. Customize the size icon and feature illustrations in main.jsx for non-dairy products. The scenic background lives in src/sky.webp.

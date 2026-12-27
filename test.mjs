@@ -57,6 +57,48 @@ try {
   await fill("phone", "9876543210");
   await click("Log in");
   await see("1 × Fresh Cow Milk (500 ml)");
+  await click("Close");
+  await p.emulateMedia({ reducedMotion: "no-preference", colorScheme: "dark" });
+  for (const [width, height] of [
+    [320, 568],
+    [375, 667],
+    [355, 640],
+    [390, 740],
+    [393, 852],
+    [430, 932],
+    [820, 900],
+    [1366, 768],
+  ]) {
+    await p.setViewportSize({ width, height });
+    const rect = await p.locator(".purchase").boundingBox();
+    const nav = await p.locator("nav").boundingBox();
+    console.log(width, height, rect.y + rect.height, nav.y);
+    if (width <= 800)
+      assert(rect.y + rect.height <= nav.y, "Checkout controls are obscured");
+  }
+  await p.setViewportSize({ width: 390, height: 740 });
+  const model = p.locator(".model img");
+  const motion = () => model.evaluate((el) => getComputedStyle(el).transform);
+  const start = await motion();
+  await p.waitForTimeout(450);
+  assert.notEqual(await motion(), start);
+  if (process.env.SHOTS) await p.screenshot({ path: "/tmp/phone.png" });
+  await click("Pause animation");
+  assert.equal(
+    await model.evaluate((el) => getComputedStyle(el).animationPlayState),
+    "paused",
+  );
+  await click("Play animation");
+  await click("View product details");
+  await see("Product details");
+  await click("Back to shop");
+  await click(/1 L/);
+  assert.equal(await p.locator(".price").innerText(), "₹85");
+  await p.emulateMedia({ reducedMotion: "reduce" });
+  assert.equal(
+    await model.evaluate((el) => getComputedStyle(el).animationName),
+    "none",
+  );
   console.log("Responsive and checkout tests passed");
 } finally {
   await browser.close();
