@@ -1,71 +1,60 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
-  House,
-  Package,
+  Menu,
   Wallet,
-  Gift,
-  MapPin,
-  ChevronDown,
-  ChevronRight,
   ShoppingBag,
-  UserRound,
-  Minus,
-  Plus,
-  Check,
-  X,
-  Sunrise,
-  Leaf,
-  Truck,
-  Milk,
-  Copy,
-  LogOut,
-  Pause,
-  Play,
-  Info,
-  ArrowRight,
+  MapPin,
+  ChevronRight,
+  ChevronDown,
+  Package,
   CalendarDays,
+  CalendarClock,
+  Palmtree,
+  Gift,
+  UserRound,
+  LogOut,
+  LogIn,
+  Plus,
+  Minus,
+  X,
+  Check,
+  Clock3,
+  Repeat2,
+  Copy,
+  House,
+  ArrowRight,
+  Sun,
+  Leaf,
+  Sunrise,
 } from "lucide-react";
 import "@fontsource-variable/dm-sans/index.css";
-
 import "./style.css";
-import { products } from "./catalog";
-
-const initial = { users: {}, session: "", guest: [], location: "Bengaluru" };
-const load = () => {
-  try {
-    return JSON.parse(localStorage.getItem("np-v1")) || initial;
-  } catch {
-    return initial;
-  }
-};
-function future(days) {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  return d.toLocaleDateString("en-IN", {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-  });
-}
-function Stepper({ value, set, min = 1 }) {
+import { products, item, line } from "./catalog";
+import { account, restore, key } from "./accounts";
+import {
+  today,
+  shift,
+  format,
+  sum,
+  forecast,
+  settle,
+  transact,
+} from "./schedule";
+import { Calendar, Lines } from "./Calendar";
+import { PlanForm, Vacation } from "./Plans";
+function Brand() {
   return (
-    <div className="step">
-      <button
-        aria-label="Decrease quantity"
-        disabled={value <= min}
-        onClick={() => set(value - 1)}
-      >
-        <Minus />
-      </button>
-      <span key={value}>{value}</span>
-      <button
-        aria-label="Increase quantity"
-        disabled={value >= 99}
-        onClick={() => set(value + 1)}
-      >
-        <Plus />
-      </button>
+    <div className="brand">
+      <svg width="27" height="32" viewBox="0 0 40 46">
+        <path
+          fill="#00866b"
+          d="M20 1C16 11 2 17 2 28a18 17 0 0036 0C38 18 25 10 20 1"
+        />
+        <path fill="#bdee97" d="M19 37Q18 18 33 18Q32 32 19 37" />
+        <path fill="white" d="M18 37Q7 34 7 23Q17 24 18 37" />
+      </svg>
+      NityaPure
     </div>
   );
 }
@@ -79,16 +68,17 @@ function Panel({ title, close, children }) {
   return (
     <dialog
       ref={ref}
-      onCancel={close}
+      aria-label={title}
+      className={title === "Menu" ? "drawer" : ""}
       onClick={(e) => {
         if (e.target === ref.current) close();
       }}
-      aria-label={title}
+      onCancel={close}
     >
       <section>
-        <div className="row">
-          <h2>{title}</h2>
-          <button aria-label="Close" onClick={close}>
+        <div className="row top">
+          {title === "Menu" ? <Brand /> : <h2>{title}</h2>}
+          <button className="icon" aria-label="Close" onClick={close}>
             <X />
           </button>
         </div>
@@ -97,571 +87,808 @@ function Panel({ title, close, children }) {
     </dialog>
   );
 }
-function Brand() {
+function Step({ value, set, min = 0 }) {
   return (
-    <div className="brand">
-      <svg width="38" height="44" viewBox="0 0 40 46">
-        <path
-          fill="currentColor"
-          d="M20 1C16 11 2 17 2 28a18 17 0 0036 0C38 18 25 10 20 1"
-        />
-        <path fill="#9ee6ff" d="M19 37Q18 18 33 18Q32 32 19 37" />
-        <path fill="white" d="M18 37Q7 34 7 23Q17 24 18 37" />
-      </svg>
-      NityaPure
+    <div className="step">
+      <button
+        disabled={value <= min}
+        aria-label="Decrease quantity"
+        onClick={() => set(value - 1)}
+      >
+        <Minus />
+      </button>
+      <b key={value}>{value}</b>
+      <button
+        disabled={value >= 99}
+        aria-label="Increase quantity"
+        onClick={() => set(value + 1)}
+      >
+        <Plus />
+      </button>
     </div>
   );
 }
-function Showcase({ product, size, inspect }) {
-  const [paused, pause] = useState(false);
-  return (
-    <div className={"scene" + (paused ? " paused" : "")}>
-      <div className="air" aria-hidden="true">
-        {Array.from({ length: 8 }, (_, i) => (
-          <i key={i} style={{ "--n": i }} />
-        ))}
-      </div>
-      <button
-        className="model"
-        onClick={inspect}
-        aria-label="View product details"
-      >
-        <div key={size} className="switch">
-          <img
-            className={size ? "large" : ""}
-            alt={product.title}
-            src={product.variants[size].photo || product.photo}
-          />
-        </div>
-      </button>
-      <button
-        className="motion"
-        aria-label={paused ? "Play animation" : "Pause animation"}
-        onClick={() => pause(!paused)}
-      >
-        {paused ? <Play /> : <Pause />}
-      </button>
-    </div>
-  );
+const links = [
+  ["Home", House],
+  ["My profile", UserRound],
+  ["Delivery calendar", CalendarDays],
+  ["Subscriptions", CalendarClock],
+  ["Vacation", Palmtree],
+  ["Orders", Package],
+  ["Wallet", Wallet],
+  ["Refer & earn", Gift],
+];
+function merge(cart, extra) {
+  const result = new Map(cart.map((i) => [i.id, i]));
+  for (const i of extra)
+    result.set(i.id, line(i.id, i.qty + (result.get(i.id)?.qty || 0)));
+  return [...result.values()];
 }
 function App() {
-  const [db, save] = useState(load),
+  const [now, setNow] = useState(today),
+    tomorrow = shift(now, 1);
+  const [db, save] = useState(() => restore(now)),
     [panel, show] = useState(""),
-    [target, redirect] = useState("Profile"),
-    [error, warn] = useState(""),
-    [product, select] = useState(products[0]),
-    [size, choose] = useState(0),
-    [qty, count] = useState(1),
-    [day, schedule] = useState(1),
-    [pay, method] = useState("Cash on delivery");
+    [notice, msg] = useState(""),
+    [target, setTarget] = useState(""),
+    [auth, setAuth] = useState(null),
+    [date, select] = useState(tomorrow),
+    [draft, edit] = useState(null),
+    [pay, method] = useState("Wallet"),
+    [when, setWhen] = useState(tomorrow),
+    [memoryOnly, lost] = useState(false);
+  const user = db.users[db.session],
+    cart = user ? user.cart : db.guest;
+  const total = sum(cart),
+    n = cart.reduce((a, i) => a + i.qty, 0);
+  const report = useMemo(
+    () =>
+      forecast(
+        user || { balance: 0, orders: [], plans: [], breaks: [] },
+        now,
+        [shift(now, 400), date.slice(0, 8) + "31"].sort().at(-1),
+      ),
+    [user, now, date],
+  );
+  const next = report.calendar[tomorrow],
+    active =
+      user?.plans.filter((p) => !p.paused && (!p.end || p.end >= tomorrow))
+        .length || 0;
   useEffect(() => {
     try {
-      localStorage.setItem("np-v1", JSON.stringify(db));
+      localStorage.setItem(key, JSON.stringify(db));
     } catch {
-      console.warn("Storage unavailable. Demo data lasts until reload.");
+      lost(true);
     }
   }, [db]);
-  const user = db.users[db.session],
-    bag = user ? user.bag : db.guest,
-    variant = product.variants[size];
-  const total = bag.reduce((sum, item) => sum + item.qty * item.price, 0),
-    items = bag.reduce((sum, item) => sum + item.qty, 0);
-  const date = future(day),
-    delivery = (day === 1 ? "Tomorrow" : date) + " · 6–8 AM";
-  const city = user?.city || db.location;
+  useEffect(() => {
+    const tick = () => {
+      const d = today();
+      if (d !== now) {
+        setNow(d);
+        select(shift(d, 1));
+        setWhen(shift(d, 1));
+        save((db) =>
+          db.session
+            ? {
+                ...db,
+                users: {
+                  ...db.users,
+                  [db.session]: settle(db.users[db.session], d),
+                },
+              }
+            : db,
+        );
+      }
+    };
+    const id = setInterval(tick, 30000);
+    window.addEventListener("focus", tick);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("focus", tick);
+    };
+  }, [now]);
   const update = (changes) =>
     save({
       ...db,
       users: { ...db.users, [db.session]: { ...user, ...changes } },
     });
-  const setBag = (bag) =>
-    user ? update({ bag }) : save({ ...db, guest: bag });
-  function open(name) {
-    warn("");
+  function open(name = "") {
+    msg("");
     if (
       !user &&
-      ["Profile", "Orders", "Wallet", "Refer & earn", "Checkout"].includes(name)
+      [
+        "My profile",
+        "Orders",
+        "Wallet",
+        "Refer & earn",
+        "Vacation",
+        "Subscriptions",
+        "New subscription",
+        "Checkout",
+      ].includes(name)
     ) {
-      redirect(name);
+      setTarget(name);
       show("Log in");
-    } else show(name);
-  }
-  function merge(a, b) {
-    const map = new Map(a.map((i) => [i.key, i]));
-    for (const i of b)
-      map.set(i.key, { ...i, qty: i.qty + (map.get(i.key)?.qty || 0) });
-    return [...map.values()];
-  }
-  function add() {
-    setBag(
-      merge(bag, [
-        {
-          key: product.id + "/" + variant.id,
-          title: product.title,
-          product: product.id,
-          ...variant,
-          qty,
-        },
-      ]),
-    );
-    count(1);
-    open("Your bag");
-  }
-  function auth(e) {
-    e.preventDefault();
-    const { phone, name, code } = Object.fromEntries(
-      new FormData(e.currentTarget),
-    );
-    const users = { ...db.users };
-    let account = users[phone];
-    if (panel === "Sign up") {
-      if (account)
-        return warn("This number already has an account. Log in instead.");
-      if (!name.trim()) return warn("Enter your name.");
-      const ref = code.trim().toUpperCase();
-      const friend = Object.keys(users).find((k) => users[k].code === ref);
-      if (ref && !friend && ref !== "PURE50")
-        return warn("Unknown code. Try PURE50 or leave it blank.");
-      if (friend) users[friend] = credit(users[friend], 50, "Referral bonus");
-      account = {
-        name: name.trim(),
-        city,
-        phone,
-        address: "",
-        code:
-          "NP" +
-          crypto
-            .getRandomValues(new Uint32Array(1))[0]
-            .toString(36)
-            .toUpperCase(),
-        bag: [],
-        orders: [],
-        balance: 0,
-        history: [],
-      };
-      if (ref) account = credit(account, 50, "Welcome bonus");
-    }
-    if (!account) return warn("No demo account found. Sign up first.");
-    users[phone] = { ...account, bag: merge(account.bag, db.guest) };
-    save({ ...db, users, session: phone, guest: [] });
-    warn("");
-    show(target);
-  }
-  function credit(u, amount, label) {
-    return {
-      ...u,
-      balance: u.balance + amount,
-      history: [{ amount, label }, ...u.history],
-    };
-  }
-  function submit(e) {
-    e.preventDefault();
-    const data = Object.fromEntries(
-      [...new FormData(e.currentTarget)].map(([k, v]) => [k, v.trim()]),
-    );
-    if (Object.values(data).some((v) => !v))
-      return warn("Please complete all fields.");
-    if (panel === "Delivery location" && !user)
-      save({ ...db, location: data.city });
-    else if (panel === "Checkout") {
-      if (!bag.length || (pay === "Wallet" && user.balance < total))
-        return warn("Check your bag and payment method.");
-      const order = { bag, total, date, pay, ...data };
-      update({
-        ...(pay === "Wallet" ? credit(user, -total, "Order payment") : user),
-        ...data,
-        bag: [],
-        orders: [order, ...user.orders],
-      });
-      open("Order placed");
       return;
-    } else update(data);
-    open("");
+    }
+    show(name);
   }
-  const nav = [
-    ["Shop", House],
-    ["Orders", Package],
-    ["Wallet", Wallet],
-    ["Refer & earn", Gift],
-  ];
-  const action = (title, fn) => (
-    <button className="primary" onClick={fn}>
-      {title}
-      <ArrowRight />
-    </button>
+  function change(id, qty) {
+    const list = cart.filter((l) => l.id !== id);
+    if (qty) list.push(line(id, qty));
+    if (user) update({ cart: list });
+    else save({ ...db, guest: list });
+  }
+  function subscribe(id = "half") {
+    edit({
+      id,
+      qty: 1,
+      start: tomorrow,
+      end: "",
+      frequency: "Daily",
+      days: [],
+    });
+    open("New subscription");
+  }
+  function viewDay() {
+    select(tomorrow);
+    open("Delivery calendar");
+  }
+  function login(e) {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(e.target));
+    if (panel !== "Verify mobile") {
+      if (panel === "Log in" && !db.users[data.phone])
+        return msg("No account found. Sign up first.");
+      if (panel === "Sign up" && db.users[data.phone])
+        return msg("Number already registered. Log in instead.");
+      if (panel === "Sign up" && !data.name.trim())
+        return msg("Please enter a name.");
+      const code = data.code?.trim().toUpperCase();
+      const friend =
+        code && Object.keys(db.users).find((id) => db.users[id].code === code);
+      if (code && !friend && code !== "PURE50")
+        return msg("Unknown code. Try PURE50.");
+      setAuth({ ...data, friend, code });
+      open("Verify mobile");
+      return;
+    }
+    if (data.otp !== "123456") return msg("Enter demo code 123456.");
+    enter(auth);
+  }
+  function enter({ phone, name, friend, code, explore }) {
+    const users = { ...db.users };
+    let u = users[phone];
+    if (!u) {
+      u = account(name.trim(), phone, now);
+      if (code) u = transact(u, 50, "Welcome credit", now);
+      if (friend)
+        users[friend] = transact(
+          settle(users[friend], now),
+          50,
+          "Referral bonus",
+          now,
+        );
+    }
+    users[phone] = { ...settle(u, now), cart: merge(u.cart, db.guest) };
+    save({ users, guest: [], session: phone });
+    setAuth(null);
+    msg("");
+    show(explore ? "" : target);
+    setTarget("");
+  }
+  function checkout() {
+    method("Wallet");
+    setWhen(tomorrow);
+    open("Checkout");
+  }
+  function purchase(e) {
+    e.preventDefault();
+    const address = new FormData(e.target).get("address").trim();
+    if (!address || when < tomorrow || !total)
+      return msg("Check your address, cart and delivery date.");
+    if (pay === "Wallet" && total > user.balance)
+      return msg("Not enough funds. Choose demo UPI or add funds.");
+    const order = {
+      date: when,
+      address,
+      lines: cart,
+      method: pay,
+      status: "Paid",
+    };
+    update({
+      ...(pay === "Wallet"
+        ? transact(user, -total, "One-time order", now)
+        : user),
+      cart: [],
+      orders: [order, ...user.orders],
+      address,
+    });
+    select(when);
+    open("Order confirmed");
+  }
+  const hour = Number(
+    new Date().toLocaleString("en-GB", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      hourCycle: "h23",
+    }),
   );
-  const address = (
-    <>
-      <label>
-        City
-        <input required name="city" autoComplete="off" defaultValue={city} />
-      </label>
-      <label>
-        Flat, street, area and PIN code
-        <input
-          name="address"
-          autoComplete="off"
-          required={panel === "Checkout"}
-          defaultValue={user?.address}
-          placeholder="Demo address"
-        />
-      </label>
-    </>
-  );
+  const greeting =
+    hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
+  const calendarProps = { now, date, select, open, report };
   return (
     <>
       <header>
-        <div className="bar">
+        <div className="bar wrap">
+          <button
+            className="icon menu"
+            aria-label="Open menu"
+            onClick={() => open("Menu")}
+          >
+            <Menu />
+          </button>
           <Brand />
-          <nav>
-            {nav.map(([name, Icon]) => (
-              <button
-                key={name}
-                className={name === "Shop" ? "active" : ""}
-                onClick={() => {
-                  open(name === "Shop" ? "" : name);
-                  if (name === "Shop")
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
-              >
-                <Icon />
-                {name}
-              </button>
-            ))}
-          </nav>
-          <button
-            className="location"
-            onClick={() => open("Delivery location")}
-          >
+          <button className="address" onClick={() => open("My profile")}>
             <MapPin />
-            <span>{city}</span>
-            <ChevronDown size={15} />
+            {user?.city || "Bengaluru"}
+            <ChevronDown />
           </button>
           <button
-            className="circle"
-            aria-label="Profile"
-            onClick={() => open("Profile")}
+            className="wallet"
+            aria-label="Wallet"
+            onClick={() =>
+              user ? open("Wallet") : (setTarget(""), open("Log in"))
+            }
           >
-            {user ? user.name[0].toUpperCase() : <UserRound />}
+            <Wallet />
+            {user ? "₹" + user.balance.toLocaleString("en-IN") : "Log in"}
           </button>
           <button
-            className="circle dark"
-            aria-label="Shopping bag"
-            onClick={() => open("Your bag")}
+            className="icon basket"
+            aria-label="Cart"
+            onClick={() => open("Your cart")}
           >
             <ShoppingBag />
-            {items > 0 && <b>{items}</b>}
+            {n > 0 && <b>{n}</b>}
           </button>
         </div>
       </header>
-      <main>
-        {products.length > 1 && (
-          <div className="options">
-            {products.map((p) => (
-              <button
-                key={p.id}
-                onClick={() => {
-                  select(p);
-                  choose(0);
-                  count(1);
-                }}
-              >
-                {p.title}
-              </button>
-            ))}
-          </div>
+      <main className="wrap">
+        {memoryOnly && (
+          <p>Browser storage unavailable. Changes will last until reload.</p>
         )}
-        <article key={product.id}>
-          <Showcase
-            product={product}
-            size={size}
-            inspect={() => open("Product details")}
-          />
-          <section className="details">
-            <div className="intro">
-              <div className="eyebrow">
-                <Leaf />
-                {product.category}
-              </div>
-              <button className="more" onClick={() => open("Product details")}>
-                <Info /> Details
-              </button>
-            </div>
-            <div className="heading">
-              <h1>{product.title}</h1>
-              <strong key={variant.id} className="price">
-                ₹{variant.price}
-              </strong>
-            </div>
-            <p>{product.description}</p>
-            <h3>Choose size</h3>
-            <div className="options">
-              {product.variants.map((v, i) => (
-                <button
-                  key={v.id}
-                  aria-pressed={size === i}
-                  onClick={() => choose(i)}
-                >
-                  <Milk size={i ? 29 : 23} strokeWidth={1.6} />
-                  <span>{v.label}</span>
-                  <em>{size === i && <Check size={13} strokeWidth={3} />}</em>
-                </button>
-              ))}
-            </div>
-            <button className="delivery" onClick={() => open("Delivery day")}>
-              <Sunrise />
-              <span>
-                <small>Delivery</small> <strong>{delivery}</strong>
-              </span>
-              <span className="change">Change</span>
-              <ChevronRight size={15} />
+        <div className="welcome row">
+          <div>
+            <h1>
+              {user
+                ? greeting + ", " + user.name.split(" ")[0]
+                : "Welcome to NityaPure"}{" "}
+              <Sun />
+            </h1>
+            <button
+              className="mobileAddress"
+              onClick={() => open("My profile")}
+            >
+              <MapPin />
+              {user?.city || "Bengaluru"}
+              <ChevronDown />
             </button>
-            <div className="purchase">
-              <Stepper value={qty} set={count} />
-              <button className="primary" onClick={add}>
-                <ShoppingBag /> Add to bag{" "}
-                <span key={qty * variant.price} aria-live="polite">
-                  ₹{qty * variant.price}
-                </span>
-              </button>
-            </div>
-          </section>
-        </article>
-      </main>
-      {panel && (
-        <Panel key={panel} title={panel} close={() => open("")}>
-          {panel === "Product details" && (
-            <>
-              <div className="zoom">
-                <img src={variant.photo || product.photo} alt={product.title} />
-              </div>
-              <h3>
-                {product.title} · {variant.label}
-              </h3>
-              <p>{product.description}</p>
-              <aside>
-                {product.features.map((f, i) => {
-                  const Icon = [Leaf, Truck, Milk][i] || Leaf;
-                  return (
-                    <div key={f}>
-                      <Icon />
-                      {f}
-                    </div>
-                  );
-                })}
-              </aside>
-
-              {action("Back to shop", () => open(""))}
-            </>
-          )}
-          {["Log in", "Sign up"].includes(panel) && (
-            <form onSubmit={auth}>
-              <p>Demo only. Use a made-up 10-digit number. No OTP is sent.</p>
-              {panel === "Sign up" && (
-                <label>
-                  Name
-                  <input name="name" required maxLength={40} />
-                </label>
-              )}
-              <label>
-                Mobile number (+91)
-                <input
-                  type="tel"
-                  name="phone"
-                  pattern="[0-9]{10}"
-                  required
-                  maxLength={10}
-                  placeholder="9876543210"
-                />
-              </label>
-              {panel === "Sign up" && (
-                <label>
-                  Referral code (optional)
-                  <input name="code" placeholder="Try PURE50 for ₹50" />
-                </label>
-              )}
-              {action(panel)}
+          </div>
+          <div className="tools">
+            {!user && db.users["9000000000"]?.code === "PURE50" && (
               <button
-                type="button"
-                className="link"
-                onClick={() => open(panel === "Log in" ? "Sign up" : "Log in")}
-              >
-                {panel === "Log in"
-                  ? "New here? Sign up"
-                  : "Already registered? Log in"}
-              </button>
-            </form>
-          )}
-          {panel === "Delivery day" &&
-            [1, 2, 3, 4, 5, 6, 7].map((i) => (
-              <button
-                key={i}
-                className="line"
                 onClick={() => {
-                  schedule(i);
-                  open("");
+                  setTarget("");
+                  enter({ phone: "9000000000", explore: true });
                 }}
               >
-                <CalendarDays />
-                {future(i)} · 6–8 AM {day === i && <Check />}
+                Try demo
               </button>
-            ))}
-          {panel === "Your bag" &&
-            (items ? (
-              <>
-                {bag.map((item) => (
-                  <div className="line" key={item.key}>
-                    <img
-                      src={products.find((p) => p.id === item.product)?.photo}
-                      alt=""
-                    />
-                    <div>
-                      {item.title}
-                      <small>
-                        {item.label} · ₹{item.price * item.qty}
-                      </small>
-                    </div>
-                    <Stepper
-                      min={0}
-                      value={item.qty}
-                      set={(qty) =>
-                        setBag(
-                          bag
-                            .map((i) =>
-                              i.key === item.key ? { ...i, qty } : i,
-                            )
-                            .filter((i) => i.qty),
-                        )
-                      }
-                    />
-                  </div>
-                ))}
-                <button className="line" onClick={() => open("Delivery day")}>
-                  {delivery}
-                  <ChevronRight />
-                </button>
-                {action("Checkout · ₹" + total, () => open("Checkout"))}
-                <button className="link" onClick={() => open("")}>
-                  Continue shopping
-                </button>
-              </>
-            ) : (
-              <>
-                <p>Your bag is empty.</p>
-                {action("Shop now", () => open(""))}
-              </>
-            ))}
-          {["Profile", "Delivery location", "Checkout"].includes(panel) && (
-            <form onSubmit={submit}>
-              {panel === "Profile" && (
+            )}
+            <button onClick={() => open("Subscriptions")}>
+              <Repeat2 />
+              {user ? active : ""} {user && <span>active </span>}
+              {active === 1 ? "subscription" : "subscriptions"}
+            </button>
+            <button onClick={() => open("Vacation")}>
+              <Palmtree />
+              Vacation
+            </button>
+          </div>
+        </div>
+        <div className="dashboard">
+          <section className="hero">
+            <div className="kicker">
+              <Sunrise />
+              Tomorrow’s delivery
+            </div>
+            <h2>
+              {format(tomorrow, {
+                weekday: "short",
+                month: "long",
+                day: "numeric",
+              })}
+            </h2>
+            <div className="slot">
+              <Clock3 />
+              6–8 AM
+            </div>
+            <div className="shipment">
+              {next.lines.length ? (
                 <>
-                  <p>+91 {user.phone}</p>
-                  <label>
-                    Name
-                    <input required name="name" defaultValue={user.name} />
-                  </label>
+                  <strong>
+                    {next.lines[0].qty} × {item(next.lines[0].id).title}
+                  </strong>{" "}
+                  · {item(next.lines[0].id).size}
+                  {next.lines.length > 1
+                    ? " + " + (next.lines.length - 1) + " more"
+                    : ""}
                 </>
-              )}
-              {panel === "Checkout" && (
-                <>
-                  <p>{date} · 6–8 AM · Free delivery</p>
-                  {bag.map((i) => (
-                    <div key={i.key}>
-                      {i.qty} × {i.title} ({i.label}) · ₹{i.price * i.qty}
-                    </div>
-                  ))}
-                </>
-              )}
-              {panel === "Delivery location" && !user ? (
-                <label>
-                  City
-                  <input required name="city" defaultValue={city} />
-                </label>
+              ) : next.off ? (
+                "On vacation"
+              ) : user ? (
+                "No delivery scheduled"
               ) : (
-                address
+                "Sign in to see your schedule"
               )}
-              {panel === "Checkout" && (
-                <label>
-                  Payment
-                  <select value={pay} onChange={(e) => method(e.target.value)}>
-                    <option>Cash on delivery</option>
-                    <option value="Wallet">Wallet (₹{user.balance})</option>
-                  </select>
-                </label>
-              )}
-              {action(
-                panel === "Checkout" ? "Place demo order · ₹" + total : "Save",
-              )}
-              {panel === "Profile" && (
-                <button
-                  className="link"
-                  type="button"
-                  onClick={() => {
-                    save({ ...db, session: "" });
-                    method("Cash on delivery");
-                    open("");
-                  }}
-                >
-                  <LogOut />
-                  Log out
-                </button>
-              )}
-            </form>
-          )}
-          {panel === "Order placed" && (
+            </div>
+            <button
+              className="heroAction"
+              onClick={() =>
+                next.state === "short"
+                  ? open("Wallet")
+                  : next.lines.length
+                    ? viewDay()
+                    : next.off
+                      ? open("Vacation")
+                      : subscribe()
+              }
+            >
+              {next.state === "short"
+                ? "Top up wallet"
+                : next.lines.length
+                  ? "View delivery"
+                  : next.off
+                    ? "Manage vacation"
+                    : "Start a subscription"}
+              <ArrowRight />
+            </button>
+          </section>
+          <section className="calendar">
+            <Calendar {...calendarProps} />
+          </section>
+        </div>
+        <div className="shopHead row">
+          <h2>Shop essentials</h2>
+          <span>
+            <Leaf />
+            Farm fresh
+          </span>
+        </div>
+        <div className="grid">
+          {products.map((p) => {
+            const qty = cart.find((i) => i.id === p.id)?.qty || 0;
+            return (
+              <article
+                key={p.id}
+                aria-label={p.title + " " + p.size}
+                className={p.soon ? "soon" : ""}
+              >
+                <div className="photo">
+                  <span>{p.size}</span>
+                  <img
+                    src={p.image}
+                    alt=""
+                    style={{ height: (p.scale || 1) * 88 + "%" }}
+                  />
+                </div>
+                <div className="info">
+                  <h3>{p.title}</h3>
+                  {p.soon ? (
+                    <small>Coming soon</small>
+                  ) : (
+                    <>
+                      <div className="row price">
+                        <strong>₹{p.price}</strong>
+                        {qty ? (
+                          <Step value={qty} set={(v) => change(p.id, v)} />
+                        ) : (
+                          <button
+                            className="add"
+                            aria-label={"Add " + p.size + " to cart"}
+                            onClick={() => change(p.id, 1)}
+                          >
+                            <Plus />
+                            Add
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        className="subscribe"
+                        onClick={() => subscribe(p.id)}
+                      >
+                        <Repeat2 />
+                        Subscribe
+                      </button>
+                    </>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+        <footer> NityaPure · Demo store · Simulated payments</footer>
+      </main>
+      {n > 0 && (
+        <div className="dock">
+          <button onClick={() => open("Your cart")}>
+            <ShoppingBag />
+            {n} {n === 1 ? "item" : "items"} · ₹{total}
+            <ChevronRight />
+          </button>
+          <button onClick={checkout}>
+            Buy now <ArrowRight />
+          </button>
+        </div>
+      )}
+      {panel && (
+        <Panel key={panel} title={panel} close={() => open()}>
+          {panel === "Menu" && (
             <>
-              <div className="balance">
-                <Check /> {date} · 6–8 AM
-              </div>
-              <p>Demo order confirmed. No actual delivery or charge.</p>
-              {action("View orders", () => open("Orders"))}
-            </>
-          )}
-          {panel === "Orders" &&
-            (user.orders.length ? (
-              user.orders.map((o, i) => (
-                <div className="order" key={i}>
-                  <strong>{o.date} · 6–8 AM</strong>
-                  <p>
-                    {o.bag
-                      .map(
-                        (j) => j.qty + " × " + j.title + " (" + j.label + ")",
-                      )
-                      .join(", ")}
-                  </p>
-                  {o.address}, {o.city}
+              <button className="identity" onClick={() => open("My profile")}>
+                <b>{user?.name[0] || <UserRound />}</b>
+                <div>
+                  {user?.name || "Guest"}
                   <small>
-                    ₹{o.total} · {o.pay} · Demo
+                    {user ? "+91 " + user.phone : "Log in or create account"}
                   </small>
                 </div>
-              ))
+                <ChevronRight />
+              </button>
+              {links.map(([name, Icon]) => (
+                <button
+                  key={name}
+                  className="nav"
+                  onClick={() => {
+                    if (name === "Home") {
+                      open();
+                      window.scrollTo(0, 0);
+                    } else if (name === "Delivery calendar") viewDay();
+                    else open(name);
+                  }}
+                >
+                  <Icon />
+                  {name}
+                  <ChevronRight />
+                </button>
+              ))}
+              <button
+                className="nav"
+                onClick={() => {
+                  if (user) {
+                    setTarget("");
+                    save({ ...db, session: "" });
+                    select(tomorrow);
+                    open();
+                  } else {
+                    setTarget("");
+                    open("Log in");
+                  }
+                }}
+              >
+                {user ? (
+                  <>
+                    <LogOut />
+                    Log out
+                  </>
+                ) : (
+                  <>
+                    <LogIn />
+                    Log in
+                  </>
+                )}
+              </button>
+            </>
+          )}
+          {panel === "Delivery calendar" && (
+            <Calendar full {...calendarProps} />
+          )}
+          {panel === "Your cart" &&
+            (cart.length ? (
+              <>
+                {cart.map((l) => (
+                  <div className="line" key={l.id}>
+                    <img className="mini" src={item(l.id).image} alt="" />
+                    <div>
+                      {item(l.id).title}
+                      <small>
+                        {item(l.id).size} · ₹{l.price * l.qty}
+                      </small>
+                    </div>
+                    <Step value={l.qty} set={(v) => change(l.id, v)} />
+                  </div>
+                ))}
+                <button className="primary" onClick={checkout}>
+                  Buy now · ₹{total}
+                </button>
+              </>
             ) : (
-              <p>No orders yet.</p>
+              <p>Your cart is empty.</p>
             ))}
+          {panel === "Checkout" && (
+            <form onSubmit={purchase}>
+              <Lines lines={cart} />
+              <label>
+                Delivery day · 6–8 AM
+                <input
+                  required
+                  type="date"
+                  min={tomorrow}
+                  value={when}
+                  onChange={(e) => setWhen(e.target.value)}
+                />
+              </label>
+              <label>
+                Delivery address
+                <input
+                  required
+                  name="address"
+                  defaultValue={user.address}
+                  placeholder="Use a sample address"
+                />
+              </label>
+              <label>
+                Payment
+                <select value={pay} onChange={(e) => method(e.target.value)}>
+                  <option value="Wallet">Wallet · ₹{user.balance}</option>
+                  <option>Demo UPI</option>
+                </select>
+              </label>
+              <small>Demo payment only. No money will be charged.</small>
+              <button className="primary">Confirm order · ₹{total}</button>
+            </form>
+          )}
+          {panel === "Order confirmed" && (
+            <>
+              <div className="success">
+                <Check />
+                Paid · ₹{sum(user.orders[0].lines)}
+              </div>
+              <p>Delivery on {format(when)}, 6–8 AM</p>
+              <button
+                className="primary"
+                onClick={() => open("Delivery calendar")}
+              >
+                View on calendar
+              </button>
+            </>
+          )}
+          {panel === "Subscriptions" && (
+            <>
+              <p>{active} active · Wallet debited on delivery days</p>
+              {user.plans.map((p) => (
+                <div className="block" key={p.key}>
+                  <div className="row">
+                    <strong>
+                      {p.qty} × {item(p.id).title} · {item(p.id).size}
+                    </strong>
+                    <b>₹{p.qty * p.price}</b>
+                  </div>
+                  <p>
+                    {p.paused ? "Paused · " : ""}
+                    {p.frequency} · {format(p.start)}
+                    {p.end ? " – " + format(p.end) : " onwards"}
+                  </p>
+                  <div className="actions">
+                    <button
+                      onClick={() => {
+                        edit(p);
+                        open("Edit subscription");
+                      }}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      onClick={() =>
+                        update({
+                          plans: user.plans.map((x) =>
+                            x.key === p.key ? { ...x, paused: !x.paused } : x,
+                          ),
+                        })
+                      }
+                    >
+                      {p.paused ? "Resume" : "Pause"}
+                    </button>
+                    <button
+                      onClick={() => {
+                        edit(p);
+                        open("Cancel subscription?");
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ))}
+              <button className="primary" onClick={() => subscribe()}>
+                New subscription
+              </button>
+              <button className="secondary" onClick={viewDay}>
+                See calendar
+              </button>
+            </>
+          )}
+          {panel === "Cancel subscription?" && (
+            <>
+              <p>
+                {item(draft.id).title} · {item(draft.id).size} ·{" "}
+                {draft.frequency}
+              </p>
+              <button
+                className="primary"
+                onClick={() => {
+                  update({
+                    plans: user.plans.filter((p) => p.key !== draft.key),
+                  });
+                  open("Subscriptions");
+                }}
+              >
+                Confirm cancellation
+              </button>
+            </>
+          )}
+          {["New subscription", "Edit subscription"].includes(panel) && (
+            <PlanForm
+              {...{ draft, tomorrow, user, update, open, select, Step }}
+            />
+          )}
+          {panel === "Vacation" && (
+            <Vacation {...{ user, tomorrow, update, viewDay }} />
+          )}
           {panel === "Wallet" && (
             <>
               <div className="balance">
-                ₹{user.balance}
-                <small>Demo balance</small>
+                <small>Available balance</small>₹
+                {user.balance.toLocaleString("en-IN")}
+                <small>
+                  {report.short
+                    ? "Next top-up needed by " + format(report.short)
+                    : "Demo wallet"}
+                </small>
               </div>
-              {action("Add ₹100 demo credit", () =>
-                update(credit(user, 100, "Demo top-up")),
-              )}
-              {user.history.map((h, i) => (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const amount = Number(new FormData(e.target).get("amount"));
+                  if (amount > 0 && Number.isInteger(amount))
+                    update(transact(user, amount, "Demo top-up", now));
+                }}
+              >
+                <label>
+                  Top-up amount (₹)
+                  <input
+                    type="number"
+                    name="amount"
+                    min="1"
+                    max="10000"
+                    required
+                    defaultValue="1000"
+                  />
+                </label>
+                <button className="primary">Add demo funds</button>
+              </form>
+              <button
+                className="secondary"
+                onClick={() => {
+                  select(report.short || tomorrow);
+                  open("Delivery calendar");
+                }}
+              >
+                View coverage
+              </button>
+              {user.ledger.map((t, i) => (
                 <div key={i} className="line">
-                  {h.label}
+                  <div>
+                    {t.label}
+                    <small>{t.date && format(t.date)}</small>
+                  </div>
                   <strong>
-                    {h.amount > 0 ? "+" : "−"}₹{Math.abs(h.amount)}
+                    {t.amount > 0 ? "+" : "−"}₹{Math.abs(t.amount)}
                   </strong>
                 </div>
               ))}
             </>
           )}
+          {panel === "Orders" && (
+            <>
+              {!user.orders.length && !user.legacy?.length && (
+                <p>No orders yet.</p>
+              )}
+              {user.orders.map((o, i) => (
+                <div key={i} className="block">
+                  <div className="row">
+                    <strong>
+                      {format(o.date, {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </strong>
+                    <span className={"badge " + o.status.toLowerCase()}>
+                      {o.status}
+                    </span>
+                  </div>
+                  <Lines lines={o.lines} />
+                  <small>
+                    {o.method} · {o.address}
+                  </small>
+                </div>
+              ))}
+              {user.legacy?.map((o, i) => (
+                <div key={i} className="block">
+                  {o.date} · {o.pay} · ₹{o.total}
+                  <small>{o.address}</small>
+                </div>
+              ))}
+            </>
+          )}
+          {panel === "My profile" && (
+            <>
+              <div className="identity">
+                <b>{user.name[0]}</b>
+                <div>
+                  {user.name}
+                  <small>
+                    +91 {user.phone} · {active} active plans
+                  </small>
+                </div>
+              </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const data = Object.fromEntries(
+                    [...new FormData(e.target)].map(([k, v]) => [k, v.trim()]),
+                  );
+                  if (!data.name || !data.address || !data.city)
+                    return msg("Please complete your details.");
+                  update(data);
+                  open();
+                }}
+              >
+                {["name", "email", "city", "address"].map((k) => (
+                  <label key={k}>
+                    {
+                      {
+                        name: "Full name",
+                        email: "Email (optional)",
+                        city: "City",
+                        address: "Default delivery address",
+                      }[k]
+                    }
+                    <input
+                      name={k}
+                      defaultValue={user[k]}
+                      type={k === "email" ? "email" : "text"}
+                      required={k !== "email"}
+                      maxLength={k === "address" ? 200 : 55}
+                    />
+                  </label>
+                ))}
+                <small>Use fictional details for this demo.</small>
+                <button className="primary">Save profile</button>
+              </form>
+              <button className="secondary" onClick={() => open("Orders")}>
+                Order history
+              </button>
+            </>
+          )}
           {panel === "Refer & earn" && (
             <>
               <p>
-                Give ₹50, get ₹50 in demo wallet credit when a friend signs up
-                with your code in this browser.
+                Both accounts get ₹50 when a friend signs up with your code in
+                this browser.
               </p>
               <div className="balance">{user.code}</div>
               <button
@@ -669,17 +896,83 @@ function App() {
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText(user.code);
-                    warn("Copied!");
+                    msg("Code copied");
                   } catch {
-                    warn("Select the code above to copy it.");
+                    msg("Select the code above to copy.");
                   }
                 }}
               >
-                <Copy /> Copy code
+                <Copy />
+                Copy code
               </button>
             </>
           )}
-          {error && <p role="status">{error}</p>}
+          {["Log in", "Sign up", "Verify mobile"].includes(panel) && (
+            <form onSubmit={login}>
+              {panel === "Verify mobile" ? (
+                <>
+                  <p>
+                    Use demo OTP 123456 for +91 {auth.phone}. No SMS is sent.
+                  </p>
+                  <label>
+                    Demo OTP
+                    <input
+                      name="otp"
+                      inputMode="numeric"
+                      required
+                      maxLength={6}
+                    />
+                  </label>
+                </>
+              ) : (
+                <>
+                  <p>Use a fictional 10-digit number for this demo.</p>
+                  {panel === "Sign up" && (
+                    <label>
+                      Name
+                      <input name="name" required maxLength={40} />
+                    </label>
+                  )}
+                  <label>
+                    Mobile number
+                    <input
+                      name="phone"
+                      inputMode="numeric"
+                      required
+                      pattern="[0-9]{10}"
+                      maxLength={10}
+                    />
+                  </label>
+                  {panel === "Sign up" && (
+                    <label>
+                      Referral code (optional)
+                      <input name="code" placeholder="PURE50" />
+                    </label>
+                  )}
+                </>
+              )}
+              <button className="primary">
+                {panel === "Verify mobile" ? "Verify & continue" : "Continue"}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => open(panel === "Log in" ? "Sign up" : "Log in")}
+              >
+                {panel === "Log in" ? "Create an account" : "Back to login"}
+              </button>
+              {db.users["9000000000"]?.code === "PURE50" && (
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => enter({ phone: "9000000000" })}
+                >
+                  Explore demo account
+                </button>
+              )}
+            </form>
+          )}
+          {notice && <p role="status">{notice}</p>}
         </Panel>
       )}
     </>

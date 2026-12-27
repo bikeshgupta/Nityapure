@@ -1,105 +1,146 @@
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
+import { today, shift, forecast, settle, weekday } from "./src/schedule.js";
+const now = today(),
+  d = (n) => shift(now, n);
+const sample = {
+  processed: now,
+  balance: 1000,
+  plans: [
+    { start: d(1), frequency: "Alternate days", price: 70, qty: 1 },
+    { start: d(2), frequency: "Alternate days", price: 35, qty: 1 },
+  ],
+  orders: [],
+  ledger: [],
+  breaks: [],
+};
+let r = forecast(sample, now, d(40));
+assert.equal(r.count, 18);
+assert.equal(r.short, d(19));
+assert.equal(r.calendar[d(18)].funds, 55);
+assert.equal(
+  forecast(
+    {
+      ...sample,
+      plans: sample.plans.map((p, i) => ({ ...p, start: d(2 - i) })),
+    },
+    now,
+    d(40),
+  ).count,
+  19,
+);
+assert.equal(r.calendar[d(19)].state, "short");
+const away = { ...sample, breaks: [{ start: d(1), end: d(2) }] };
+assert.equal(forecast(away, now, d(30)).short, d(21));
+const processed = settle(away, d(4));
+assert.equal(processed.balance, 895);
+assert.equal(settle(processed, d(4)).orders.length, 2);
+assert.equal(
+  forecast(
+    {
+      ...sample,
+      plans: [
+        { ...sample.plans[0], frequency: "Weekly", days: [weekday(d(2))] },
+      ],
+    },
+    now,
+    d(10),
+  ).count,
+  2,
+);
 const browser = await chromium.launch({
   executablePath: process.env.CHROME,
   args: ["--no-sandbox"],
 });
 try {
   const p = await browser.newPage({ reducedMotion: "reduce" });
-  p.setDefaultTimeout(3000);
-  p.on("pageerror", console.error);
+  p.setDefaultTimeout(3500);
+  const errors = [];
+  p.on("pageerror", (e) => {
+    console.error(e);
+    errors.push(e);
+  });
   await p.goto(new URL("./dist/index.html", import.meta.url).href);
   await p.evaluate(() => document.fonts.ready);
-  for (const width of [1366, 1024, 768, 320, 390]) {
+  for (const width of [1366, 1024, 768, 320, 355, 390]) {
     await p.setViewportSize({ width, height: 844 });
     assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
     if (process.env.SHOTS)
-      await p.screenshot({ path: "/tmp/" + width + ".png" });
+      await p.screenshot({ path: "/tmp/new" + width + ".png", fullPage: true });
   }
   const click = (name) =>
     p.getByRole("button", { name, exact: typeof name === "string" }).click();
-  const fill = (name, v) => p.locator("input[name=" + name + "]").fill(v);
   const see = (text) => p.getByText(text, { exact: true }).first().waitFor();
-  await click(/1 L/);
+  const fill = (name, value) => p.locator("[name=" + name + "]").fill(value);
+  const menu = async (name) => {
+    await click("Open menu");
+    await click(name);
+  };
+  await see(/Covered through .*18 deliveries/);
+  assert.equal(await p.locator(".soon button").count(), 0);
+  await click(/Covered through/);
+  assert((await p.locator(".month .short.selected").count()) === 1);
+  await click("Close");
+  await click("View delivery");
+  if (process.env.SHOTS) await p.screenshot({ path: "/tmp/month.png" });
+  await click("Close");
+  await click("Add 500 ml to cart");
   await click("Increase quantity");
-  await click(/Add to bag/);
-  await click("Checkout · ₹170");
-  await click(/New here/);
-  await fill("phone", "9876543210");
-  await fill("name", "Demo");
-  await fill("code", "PURE50");
-  await click("Sign up");
-  await fill("address", "Sample street");
-  await p.selectOption("select", "Wallet");
-  await click(/Place demo/);
-  await see("Check your bag and payment method.");
-  await p.selectOption("select", "Cash on delivery");
-  await click(/Place demo/);
-  await click("View orders");
-  await see("2 × Fresh Cow Milk (1 L)");
+  await click("Buy now");
+  await click("Confirm order · ₹70");
+  await click("View on calendar");
+  await see("500 ml × 2");
   await click("Close");
-  await click("Wallet");
-  await click(/Add ₹100/);
-  await click("Close");
-  await click(/500 ml/);
-  await click(/Add to bag/);
-  await click(/Checkout/);
-  await p.selectOption("select", "Wallet");
-  await click(/Place demo/);
-  await see("Order placed");
   await p.reload();
+  await see("₹930");
+  await click("Vacation");
+  await p.locator("[name=end]").fill(d(2));
+  await click("Add vacation");
+  await see(/Subscriptions are paused/);
+  await click("Close");
   await click("Wallet");
-  assert.match(await p.locator("dialog").innerText(), /₹105/);
+  await click("Add demo funds");
   await click("Close");
-  await click("Profile");
-  await click("Log out");
-  await click("Orders");
-  await fill("phone", "9876543210");
-  await click("Log in");
-  await see("1 × Fresh Cow Milk (500 ml)");
+  await see("₹1,930");
+  await menu("Subscriptions");
+  await p.getByText("Pause", { exact: true }).first().click();
+  await click("Resume");
   await click("Close");
-  await p.emulateMedia({ reducedMotion: "no-preference", colorScheme: "dark" });
-  for (const [width, height] of [
-    [320, 568],
-    [375, 667],
-    [355, 640],
-    [390, 740],
-    [393, 852],
-    [430, 932],
-    [820, 900],
-    [1366, 768],
-  ]) {
-    await p.setViewportSize({ width, height });
-    const rect = await p.locator(".purchase").boundingBox();
-    const nav = await p.locator("nav").boundingBox();
-    console.log(width, height, rect.y + rect.height, nav.y);
-    if (width <= 800)
-      assert(rect.y + rect.height <= nav.y, "Checkout controls are obscured");
+  await menu("Log out");
+  await click("Add 1 L to cart");
+  await click("Buy now");
+  await click("Create an account");
+  await fill("name", "Priya");
+  await fill("phone", "9000000123");
+  await fill("code", "PURE50");
+  await click("Continue");
+  await fill("otp", "123456");
+  await click("Verify & continue");
+  await fill("address", "Test address");
+  await click("Confirm order · ₹70");
+  await see(/Not enough funds/);
+  await p.locator("select").selectOption("Demo UPI");
+  await click("Confirm order · ₹70");
+  await click("Close");
+  for (const [i, id] of ["half", "full"].entries()) {
+    await p
+      .getByRole("button", { name: "Subscribe", exact: true })
+      .nth(i)
+      .click();
+    await p.getByLabel("Frequency").selectOption("Alternate days");
+    await p.getByLabel("Start date").fill(d(i + 1));
+    await click("Confirm subscription");
+    await click("Close");
   }
-  await p.setViewportSize({ width: 390, height: 740 });
-  const model = p.locator(".model img");
-  const motion = () => model.evaluate((el) => getComputedStyle(el).transform);
-  const start = await motion();
-  await p.waitForTimeout(450);
-  assert.notEqual(await motion(), start);
-  if (process.env.SHOTS) await p.screenshot({ path: "/tmp/phone.png" });
-  await click("Pause animation");
-  assert.equal(
-    await model.evaluate((el) => getComputedStyle(el).animationPlayState),
-    "paused",
+  await menu("Subscriptions");
+  await see(/2 active · Wallet/);
+  await p.getByText("Cancel", { exact: true }).first().click();
+  await click("Confirm cancellation");
+  await see(/1 active · Wallet/);
+  assert.deepEqual(errors, []);
+  console.log(
+    "Calendar, cart, wallet, guest checkout, referral and plan tests passed",
   );
-  await click("Play animation");
-  await click("View product details");
-  await see("Product details");
-  await click("Back to shop");
-  await click(/1 L/);
-  assert.equal(await p.locator(".price").innerText(), "₹85");
-  await p.emulateMedia({ reducedMotion: "reduce" });
-  assert.equal(
-    await model.evaluate((el) => getComputedStyle(el).animationName),
-    "none",
-  );
-  console.log("Responsive and checkout tests passed");
 } finally {
   await browser.close();
 }
